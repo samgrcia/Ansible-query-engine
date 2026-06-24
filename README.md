@@ -163,6 +163,16 @@ ansible-query 'SET env = "staging" WHERE host = "node*"' --dry-run
 #   node3  (inventory/hostvars/node3/node3.yaml)
 ```
 
+## Docker
+
+```bash
+# Build the image
+docker build -t ansible-query .
+
+# Run with an inventory mounted as a volume
+docker run --rm -v /path/to/inventory:/inventory ansible-query --inventory /inventory 'SELECT * FROM hostvars WHERE host = "node1"'
+```
+
 ## Python library
 
 `ansible-query` can also be embedded directly in Python code:
