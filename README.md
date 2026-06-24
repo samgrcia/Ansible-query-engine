@@ -163,6 +163,23 @@ ansible-query 'SET env = "staging" WHERE host = "node*"' --dry-run
 #   node3  (inventory/hostvars/node3/node3.yaml)
 ```
 
+## Migrating from BlueBanquise
+
+`tools/convert_inventory.py` converts a BlueBanquise (Ansible) inventory into the flat file format expected by `ansible-query`.
+
+```bash
+# Convert — output written to ./inventory_converted by default
+python3 tools/convert_inventory.py -I /path/to/workdir
+
+# Specify a custom output directory
+python3 tools/convert_inventory.py -I /path/to/workdir -O /path/to/output
+
+# Preview what would be generated without writing any files
+python3 tools/convert_inventory.py -I /path/to/workdir --dry-run
+```
+
+The script reads `inventory/cluster/nodes/` (YAML), `inventory/cluster/groups/` (INI), and `inventory/group_vars/`, then writes `nodes.yaml`, `hostvars/`, and `groupvars/` in the target layout. Variables with a `vault_` prefix or an encrypted value (`$ANSIBLE_VAULT;...`) are automatically routed to `.vault` files.
+
 ## Docker
 
 ```bash
