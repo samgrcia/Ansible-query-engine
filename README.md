@@ -5,7 +5,9 @@ Query and modify Ansible inventories using a pseudo-SQL language — usable as a
 ```bash
 ansible-query 'SELECT * FROM hostvars WHERE host = "web1"'
 ansible-query 'SET env = "production" WHERE group = "webservers"'
+ansible-query 'ADD HOST new-node TO GROUPS webservers, europe'
 ansible-query 'DROP HOST decommissioned-node'
+ansible-query 'SHOW HOSTS WHERE host = "web*"'
 ```
 
 ## Installation
@@ -107,6 +109,13 @@ CREATE HOST new-server
 CREATE HOST new-server IN GROUPS webservers, europe
 ```
 
+### ADD HOST TO GROUPS
+
+```sql
+-- Add an existing host to one or more groups
+ADD HOST node1 TO GROUPS europe, monitoring
+```
+
 ### REMOVE HOST
 
 ```sql
@@ -122,6 +131,32 @@ DROP HOST old-server
 
 -- Remove from all groups but keep hostvars files
 DROP HOST old-server KEEP VARS
+```
+
+### DROP GROUP
+
+```sql
+-- Remove a group and delete its groupvars files (group must have no direct hosts)
+DROP GROUP old-group
+
+-- Remove a group but keep groupvars files
+DROP GROUP old-group KEEP VARS
+```
+
+### SHOW HOSTS / SHOW GROUPS
+
+```sql
+-- List all hosts
+SHOW HOSTS
+
+-- List hosts matching a pattern
+SHOW HOSTS WHERE host = "web*"
+
+-- List all groups
+SHOW GROUPS
+
+-- List groups matching a pattern
+SHOW GROUPS WHERE group = "app*"
 ```
 
 ## CLI
