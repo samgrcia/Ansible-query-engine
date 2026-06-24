@@ -394,6 +394,21 @@ def detect_and_load(source_dir: Path) -> InventoryData:
                     if re.search(r"^\[.+\]", content, re.MULTILINE):
                         inventory_files.append(("ini", p))
 
+    # Cherche aussi dans cluster/ (format BlueBanquise)
+    cluster_dir = source_dir / "cluster"
+    if cluster_dir.exists() and cluster_dir.is_dir():
+        for p in sorted(cluster_dir.iterdir()):
+            if not p.is_file():
+                continue
+            if not any(str(existing) == str(p) for _, existing in inventory_files):
+                if p.suffix in (".yaml", ".yml"):
+                    inventory_files.append(("yaml", p))
+                elif p.suffix in ("", ".ini", ".cfg"):
+                    with open(p, "r", encoding="utf-8") as f:
+                        content = f.read()
+                    if re.search(r"^\[.+\]", content, re.MULTILINE):
+                        inventory_files.append(("ini", p))
+
     if not inventory_files:
         log.error("Aucun fichier d'inventaire détecté dans : %s", source_dir)
         sys.exit(1)
