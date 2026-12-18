@@ -83,6 +83,47 @@ def test_select_group_no_match_returns_empty(engine: QueryEngine) -> None:
     assert result == {}
 
 
+def test_select_hostvars_by_group_lists_member_hosts(engine: QueryEngine) -> None:
+    result = engine.execute('SELECT * FROM hostvars WHERE group = "webservers"')
+    assert list(result) == ["node1", "node2", "node3"]
+    assert result["node1"]["env"] == "production"
+    assert result["node3"]["db_name"] == "mydb"
+    # hostvars only: no group vars leak in
+    assert "http_port" not in result["node1"]
+
+
+def test_select_hostvars_by_group_includes_child_group_hosts(engine: QueryEngine) -> None:
+    result = engine.execute('SELECT ansible_host FROM hostvars WHERE group = "app_servers"')
+    assert result == {
+        "node1": {"ansible_host": "10.0.0.1"},
+        "node2": {"ansible_host": "10.0.0.2"},
+        "node3": {"ansible_host": "10.0.0.3"},
+        "node4": {"ansible_host": "10.0.0.4"},
+    }
+
+
+def test_select_hostvars_by_group_single_member_stays_keyed(engine: QueryEngine) -> None:
+    result = engine.execute('SELECT standalone_var FROM hostvars WHERE group = "ungrouped"')
+    assert result == {"standalone": {"standalone_var": "lonely"}}
+
+
+def test_select_compiled_by_group(engine: QueryEngine) -> None:
+    result = engine.execute('SELECT * FROM hostvars, groupvars WHERE group = "dbservers"')
+    assert list(result) == ["node3", "node4"]
+    assert result["node4"]["db_port"] == 5432
+    assert result["node4"]["ansible_host"] == "10.0.0.4"
+
+
+def test_select_hostvars_by_group_wildcard(engine: QueryEngine) -> None:
+    result = engine.execute('SELECT ansible_host FROM hostvars WHERE group = "*servers"')
+    assert list(result) == ["node1", "node2", "node3", "node4"]
+
+
+def test_select_hostvars_by_group_no_match_returns_empty(engine: QueryEngine) -> None:
+    result = engine.execute('SELECT * FROM hostvars WHERE group = "nonexistent"')
+    assert result == {}
+
+
 # ── SET ───────────────────────────────────────────────────────────────────────
 
 def test_set_host_var_persists(engine: QueryEngine) -> None:
@@ -385,18 +426,18 @@ def test_bulk_create_rollback_on_error(engine: QueryEngine, fresh_inv: Path) -> 
     assert (fresh_inv / "nodes.yaml").read_text() == nodes_original
 
 
-# ── SHOW HOSTS ────────────────────────────────────────────────────────────────
+# ── LIST HOSTS ────────────────────────────────────────────────────────────────
 
-def test_show_hosts_returns_all(engine: QueryEngine) -> None:
-    result = engine.execute("SHOW HOSTS")
+def test_list_hosts_returns_all(engine: QueryEngine) -> None:
+    result = engine.execute("LIST HOSTS")
     assert isinstance(result, dict)
     assert "node1" in result
     assert "standalone" in result
     assert "mon01" in result
 
 
-def test_show_hosts_chain_content(engine: QueryEngine) -> None:
-    result = engine.execute("SHOW HOSTS")
+def test_list_hosts_chain_content(engine: QueryEngine) -> None:
+    result = engine.execute("LIST HOSTS")
     # node1 is in webservers (child of app_servers) and europe
     assert "all" in result["node1"]
     assert "webservers" in result["node1"]
@@ -404,55 +445,55 @@ def test_show_hosts_chain_content(engine: QueryEngine) -> None:
     assert "app_servers" in result["node1"]
 
 
-def test_show_hosts_wildcard_filter(engine: QueryEngine) -> None:
-    result = engine.execute('SHOW HOSTS WHERE host = "node*"')
+def test_list_hosts_wildcard_filter(engine: QueryEngine) -> None:
+    result = engine.execute('LIST HOSTS WHERE host = "node*"')
     assert "node1" in result
     assert "node4" in result
     assert "standalone" not in result
     assert "mon01" not in result
 
 
-def test_show_hosts_no_match_returns_empty(engine: QueryEngine) -> None:
-    result = engine.execute('SHOW HOSTS WHERE host = "ghost*"')
+def test_list_hosts_no_match_returns_empty(engine: QueryEngine) -> None:
+    result = engine.execute('LIST HOSTS WHERE host = "ghost*"')
     assert result == {}
 
 
-# ── SHOW GROUPS ───────────────────────────────────────────────────────────────
+# ── LIST GROUPS ───────────────────────────────────────────────────────────────
 
-def test_show_groups_returns_all(engine: QueryEngine) -> None:
-    result = engine.execute("SHOW GROUPS")
+def test_list_groups_returns_all(engine: QueryEngine) -> None:
+    result = engine.execute("LIST GROUPS")
     assert isinstance(result, dict)
     assert "webservers" in result
     assert "dbservers" in result
     assert "all" in result
 
 
-def test_show_groups_direct_members(engine: QueryEngine) -> None:
-    result = engine.execute("SHOW GROUPS")
+def test_list_groups_direct_members(engine: QueryEngine) -> None:
+    result = engine.execute("LIST GROUPS")
     assert "node1" in result["webservers"]
     assert "node2" in result["webservers"]
     assert "node3" in result["webservers"]
     assert "node4" not in result["webservers"]
 
 
-def test_show_groups_transitive_members(engine: QueryEngine) -> None:
-    result = engine.execute("SHOW GROUPS")
+def test_list_groups_transitive_members(engine: QueryEngine) -> None:
+    result = engine.execute("LIST GROUPS")
     # app_servers has no direct hosts but covers webservers + dbservers members
     assert "node1" in result["app_servers"]
     assert "node4" in result["app_servers"]
     assert "standalone" not in result["app_servers"]
 
 
-def test_show_groups_all_covers_everyone(engine: QueryEngine) -> None:
-    result = engine.execute("SHOW GROUPS")
+def test_list_groups_all_covers_everyone(engine: QueryEngine) -> None:
+    result = engine.execute("LIST GROUPS")
     all_members = set(result["all"])
     assert "node1" in all_members
     assert "standalone" in all_members
     assert "mon01" in all_members
 
 
-def test_show_groups_wildcard_filter(engine: QueryEngine) -> None:
-    result = engine.execute('SHOW GROUPS WHERE group = "*servers"')
+def test_list_groups_wildcard_filter(engine: QueryEngine) -> None:
+    result = engine.execute('LIST GROUPS WHERE group = "*servers"')
     assert "webservers" in result
     assert "dbservers" in result
     assert "app_servers" in result
@@ -460,7 +501,57 @@ def test_show_groups_wildcard_filter(engine: QueryEngine) -> None:
     assert "monitoring" not in result
 
 
-def test_show_groups_members_are_sorted(engine: QueryEngine) -> None:
-    result = engine.execute("SHOW GROUPS")
+def test_list_groups_members_are_sorted(engine: QueryEngine) -> None:
+    result = engine.execute("LIST GROUPS")
     members = result["webservers"]
     assert members == sorted(members)
+
+
+def test_list_hosts_exact_name(engine: QueryEngine) -> None:
+    result = engine.execute('LIST HOSTS WHERE host = "node1"')
+    assert list(result) == ["node1"]
+
+
+def test_list_hosts_range(engine: QueryEngine) -> None:
+    result = engine.execute('LIST HOSTS WHERE host = "node[2:3]"')
+    assert sorted(result) == ["node2", "node3"]
+
+
+def test_list_hosts_range_keeps_zero_padding(engine: QueryEngine) -> None:
+    result = engine.execute('LIST HOSTS WHERE host = "mon[01:02]"')
+    assert sorted(result) == ["mon01", "mon02"]
+
+
+def test_list_hosts_by_group(engine: QueryEngine) -> None:
+    result = engine.execute('LIST HOSTS WHERE group = "dbservers"')
+    assert list(result) == ["node3", "node4"]
+    assert "dbservers" in result["node3"]
+
+
+def test_list_hosts_by_parent_group_includes_children(engine: QueryEngine) -> None:
+    result = engine.execute('LIST HOSTS WHERE group = "app_servers"')
+    assert list(result) == ["node1", "node2", "node3", "node4"]
+
+
+def test_list_hosts_by_unknown_group_returns_empty(engine: QueryEngine) -> None:
+    assert engine.execute('LIST HOSTS WHERE group = "nonexistent"') == {}
+
+
+def test_list_groups_by_host(engine: QueryEngine) -> None:
+    result = engine.execute('LIST GROUPS WHERE host = "node1"')
+    assert sorted(result) == ["all", "app_servers", "europe", "webservers"]
+    assert "node1" in result["europe"]
+
+
+def test_list_groups_by_unknown_host_returns_empty(engine: QueryEngine) -> None:
+    assert engine.execute('LIST GROUPS WHERE host = "ghost"') == {}
+
+
+# ── host range in other commands ──────────────────────────────────────────────
+
+def test_select_host_range(engine: QueryEngine) -> None:
+    result = engine.execute('SELECT ansible_host FROM hostvars WHERE host = "node[1:2]"')
+    assert result == {
+        "node1": {"ansible_host": "10.0.0.1"},
+        "node2": {"ansible_host": "10.0.0.2"},
+    }

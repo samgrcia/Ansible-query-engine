@@ -12,12 +12,12 @@ from ansible_query.parser.ast import (
     AddHostQuery,
     CreateHostQuery,
     DropHostQuery,
+    ListGroupsQuery,
+    ListHostsQuery,
     Query,
     RemoveHostQuery,
     SelectQuery,
     SetQuery,
-    ShowGroupsQuery,
-    ShowHostsQuery,
     UnsetQuery,
 )
 from ansible_query.parser.parser import parse
@@ -52,10 +52,10 @@ class QueryEngine:
             return self._handle_remove_host(ast)
         if isinstance(ast, DropHostQuery):
             return self._handle_drop_host(ast)
-        if isinstance(ast, ShowHostsQuery):
-            return self._handle_show_hosts(ast)
-        if isinstance(ast, ShowGroupsQuery):
-            return self._handle_show_groups(ast)
+        if isinstance(ast, ListHostsQuery):
+            return self._handle_list_hosts(ast)
+        if isinstance(ast, ListGroupsQuery):
+            return self._handle_list_groups(ast)
         raise QueryError(f"Unknown query type: {type(ast).__name__}")  # pragma: no cover
 
     def execute_bulk(self, queries: list[str]) -> None:
@@ -65,7 +65,7 @@ class QueryEngine:
             ast = parse(q)
             if isinstance(ast, (AddHostQuery, RemoveHostQuery, DropHostQuery)):
                 raise QueryError(f"{type(ast).__name__} is not supported in bulk mode")
-            if isinstance(ast, (SelectQuery, ShowHostsQuery, ShowGroupsQuery)):
+            if isinstance(ast, (SelectQuery, ListHostsQuery, ListGroupsQuery)):
                 raise QueryError("SELECT is not supported in bulk mode")
             asts.append(ast)
 
@@ -118,6 +118,15 @@ class QueryEngine:
             groups = self._match_groups(q.condition.pattern)
             if not groups:
                 return {}
+            if "hostvars" in q.sources:
+                # Per-host view of every host belonging to the matched group(s).
+                # Always keyed by host, even for a single member.
+                return {
+                    host: _filter_columns(
+                        self._fetch_host_view(host, q.sources), q.columns
+                    )
+                    for host in self._hosts_in_groups(groups)
+                }
             results = {}
             for group in groups:
                 raw = dict(self._store.load_groupvars(group))
@@ -431,21 +440,32 @@ class QueryEngine:
                 buf.stage_file(path, data)
                 source_keys.add(f"groupvars/{group}")
 
-    # ── SHOW HOSTS / SHOW GROUPS ──────────────────────────────────────────────
+    # ── LIST HOSTS / LIST GROUPS ──────────────────────────────────────────────
 
-    def _handle_show_hosts(self, q: ShowHostsQuery) -> dict[str, list[str]]:
-        hosts = self._state.match_hosts(q.pattern)
+    def _handle_list_hosts(self, q: ListHostsQuery) -> dict[str, list[str]]:
+        """{ host: group chain } for every host matching the condition."""
+        cond = q.condition
+        if cond is None:
+            hosts = self._state.match_hosts("*")
+        elif cond.kind == "host":
+            hosts = self._state.match_hosts(cond.pattern)
+        else:
+            hosts = self._hosts_in_groups(self._match_groups(cond.pattern))
         return {host: self._resolved.host_group_chain[host] for host in hosts}
 
-    def _handle_show_groups(self, q: ShowGroupsQuery) -> dict[str, list[str]]:
-        groups = self._match_groups(q.pattern)
-        return {
-            group: sorted(
-                host for host in self._resolved.hosts
-                if group in self._resolved.host_group_chain[host]
-            )
-            for group in groups
-        }
+    def _handle_list_groups(self, q: ListGroupsQuery) -> dict[str, list[str]]:
+        """{ group: sorted members } for every group matching the condition."""
+        cond = q.condition
+        if cond is None:
+            groups = self._match_groups("*")
+        elif cond.kind == "group":
+            groups = self._match_groups(cond.pattern)
+        else:
+            member_of: set[str] = set()
+            for host in self._state.match_hosts(cond.pattern):
+                member_of.update(self._resolved.host_group_chain[host])
+            groups = sorted(member_of)
+        return {group: self._hosts_in_groups([group]) for group in groups}
 
     # ── public query helpers ──────────────────────────────────────────────────
 
@@ -462,6 +482,14 @@ class QueryEngine:
         self._store = Store(self._path)
         self._compiler = Compiler(self._resolved, self._store)
         self._state = self._compiler.compile_all()
+
+    def _hosts_in_groups(self, groups: list[str]) -> list[str]:
+        """Sorted hosts belonging (directly or via a child group) to any of *groups*."""
+        wanted = set(groups)
+        return sorted(
+            host for host in self._resolved.hosts
+            if wanted.intersection(self._resolved.host_group_chain[host])
+        )
 
     def _match_groups(self, pattern: str) -> list[str]:
         known = set(self._resolved.group_hosts.keys()) | {"all"}

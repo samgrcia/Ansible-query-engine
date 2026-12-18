@@ -3,12 +3,12 @@ from ansible_query.parser.ast import (
     Condition,
     CreateHostQuery,
     DropHostQuery,
+    ListGroupsQuery,
+    ListHostsQuery,
     Query,
     RemoveHostQuery,
     SelectQuery,
     SetQuery,
-    ShowGroupsQuery,
-    ShowHostsQuery,
     UnsetQuery,
 )
 from ansible_query.parser.lexer import Token, TokenType, tokenize
@@ -70,8 +70,8 @@ class _Parser:
             return self._parse_remove()
         if t.type == TokenType.DROP:
             return self._parse_drop()
-        if t.type == TokenType.SHOW:
-            return self._parse_show()
+        if t.type == TokenType.LIST:
+            return self._parse_list()
         raise ParseError(f"Unknown command {t.value!r} at position {t.pos}")
 
     # ── SELECT ────────────────────────────────────────────────────────────────
@@ -200,34 +200,26 @@ class _Parser:
         self._expect(TokenType.EOF)
         return DropHostQuery(host=host, keep_vars=keep_vars)
 
-    # ── SHOW HOSTS / SHOW GROUPS ──────────────────────────────────────────────
+    # ── LIST HOSTS / LIST GROUPS ──────────────────────────────────────────────
 
-    def _parse_show(self) -> ShowHostsQuery | ShowGroupsQuery:
-        self._expect(TokenType.SHOW)
+    def _parse_list(self) -> ListHostsQuery | ListGroupsQuery:
+        self._expect(TokenType.LIST)
         if self._check(TokenType.HOSTS):
             self._advance()
-            pattern = "*"
-            if self._check(TokenType.WHERE):
-                self._advance()
-                condition = self._parse_condition()
-                if condition.kind != "host":
-                    raise ParseError("SHOW HOSTS requires WHERE host = \"...\"")
-                pattern = condition.pattern
-            self._expect(TokenType.EOF)
-            return ShowHostsQuery(pattern=pattern)
+            return ListHostsQuery(condition=self._parse_optional_where())
         if self._check(TokenType.GROUPS):
             self._advance()
-            pattern = "*"
-            if self._check(TokenType.WHERE):
-                self._advance()
-                condition = self._parse_condition()
-                if condition.kind != "group":
-                    raise ParseError("SHOW GROUPS requires WHERE group = \"...\"")
-                pattern = condition.pattern
-            self._expect(TokenType.EOF)
-            return ShowGroupsQuery(pattern=pattern)
+            return ListGroupsQuery(condition=self._parse_optional_where())
         t = self._peek()
-        raise ParseError(f"Expected HOSTS or GROUPS after SHOW, got {t.value!r} at position {t.pos}")
+        raise ParseError(f"Expected HOSTS or GROUPS after LIST, got {t.value!r} at position {t.pos}")
+
+    def _parse_optional_where(self) -> Condition | None:
+        condition: Condition | None = None
+        if self._check(TokenType.WHERE):
+            self._advance()
+            condition = self._parse_condition()
+        self._expect(TokenType.EOF)
+        return condition
 
     # ── condition ─────────────────────────────────────────────────────────────
 

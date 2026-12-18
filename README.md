@@ -7,7 +7,7 @@ ansible-query 'SELECT * FROM hostvars WHERE host = "web1"'
 ansible-query 'SET env = "production" WHERE group = "webservers"'
 ansible-query 'ADD HOST new-node TO GROUPS webservers, europe'
 ansible-query 'DROP HOST decommissioned-node'
-ansible-query 'SHOW HOSTS WHERE host = "web*"'
+ansible-query 'LIST HOSTS WHERE host = "web*"'
 ```
 
 ## Installation
@@ -76,6 +76,13 @@ SELECT * FROM groupvars WHERE group = "webservers"
 
 -- Wildcard — returns a dict keyed by host
 SELECT ansible_host FROM hostvars WHERE host = "node*"
+
+-- Host variables of every member of a group (including child groups)
+-- always returns a dict keyed by host
+SELECT * FROM hostvars WHERE group = "webservers"
+
+-- Same, with the compiled view (group vars merged in)
+SELECT * FROM hostvars, groupvars WHERE group = "webservers"
 ```
 
 ### SET
@@ -143,21 +150,31 @@ DROP GROUP old-group
 DROP GROUP old-group KEEP VARS
 ```
 
-### SHOW HOSTS / SHOW GROUPS
+### LIST HOSTS / LIST GROUPS
 
 ```sql
--- List all hosts
-SHOW HOSTS
+-- List all hosts (with their group chain)
+LIST HOSTS
 
--- List hosts matching a pattern
-SHOW HOSTS WHERE host = "web*"
+-- Filter hosts by name: exact, wildcard or Ansible range
+LIST HOSTS WHERE host = "web01"
+LIST HOSTS WHERE host = "web*"
+LIST HOSTS WHERE host = "node[1:10]"     -- node1, node2, ..., node10
 
--- List all groups
-SHOW GROUPS
+-- Hosts belonging to a group (including its child groups)
+LIST HOSTS WHERE group = "webservers"
 
--- List groups matching a pattern
-SHOW GROUPS WHERE group = "app*"
+-- List all groups (with their members)
+LIST GROUPS
+
+-- Filter groups by name
+LIST GROUPS WHERE group = "app*"
+
+-- Groups a host belongs to
+LIST GROUPS WHERE host = "web01"
 ```
+
+Range syntax (`name[start:end]`, zero padding kept as in `web[01:08]`) is accepted in every `WHERE host = "..."` clause, including `SELECT`, `SET` and `UNSET`.
 
 ## CLI
 
