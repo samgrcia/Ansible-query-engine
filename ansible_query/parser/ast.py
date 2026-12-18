@@ -55,17 +55,17 @@ class DropHostQuery:
 
 
 @dataclass
-class ShowHostsQuery:
-    pattern: str   # fnmatch pattern; "*" means all hosts
+class ListHostsQuery:
+    condition: Condition | None   # None → all hosts; host or group filter
 
 
 @dataclass
-class ShowGroupsQuery:
-    pattern: str   # fnmatch pattern; "*" means all groups
+class ListGroupsQuery:
+    condition: Condition | None   # None → all groups; group or host filter
 
 
 Query = (
     SelectQuery | SetQuery | UnsetQuery
     | CreateHostQuery | AddHostQuery | RemoveHostQuery | DropHostQuery
-    | ShowHostsQuery | ShowGroupsQuery
+    | ListHostsQuery | ListGroupsQuery
 )

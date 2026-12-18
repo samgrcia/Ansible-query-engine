@@ -5,11 +5,11 @@ from ansible_query.parser.ast import (
     Condition,
     CreateHostQuery,
     DropHostQuery,
+    ListGroupsQuery,
+    ListHostsQuery,
     RemoveHostQuery,
     SelectQuery,
     SetQuery,
-    ShowGroupsQuery,
-    ShowHostsQuery,
     UnsetQuery,
 )
 from ansible_query.parser.lexer import LexError, TokenType, tokenize
@@ -273,49 +273,67 @@ def test_empty_input_raises() -> None:
         parse("")
 
 
-# ── SHOW HOSTS ────────────────────────────────────────────────────────────────
+# ── LIST HOSTS ────────────────────────────────────────────────────────────────
 
-def test_show_hosts_no_filter() -> None:
-    q = parse("SHOW HOSTS")
-    assert isinstance(q, ShowHostsQuery)
-    assert q.pattern == "*"
-
-
-def test_show_hosts_with_filter() -> None:
-    q = parse('SHOW HOSTS WHERE host = "node*"')
-    assert isinstance(q, ShowHostsQuery)
-    assert q.pattern == "node*"
+def test_list_hosts_no_filter() -> None:
+    q = parse("LIST HOSTS")
+    assert isinstance(q, ListHostsQuery)
+    assert q.condition is None
 
 
-def test_show_hosts_case_insensitive() -> None:
-    q = parse("show hosts")
-    assert isinstance(q, ShowHostsQuery)
+def test_list_hosts_host_filter() -> None:
+    q = parse('LIST HOSTS WHERE host = "node*"')
+    assert isinstance(q, ListHostsQuery)
+    assert q.condition == Condition(kind="host", pattern="node*")
 
 
-def test_show_hosts_wrong_condition_raises() -> None:
+def test_list_hosts_range_filter() -> None:
+    q = parse('LIST HOSTS WHERE host = "node[1:10]"')
+    assert isinstance(q, ListHostsQuery)
+    assert q.condition == Condition(kind="host", pattern="node[1:10]")
+
+
+def test_list_hosts_group_filter() -> None:
+    q = parse('LIST HOSTS WHERE group = "webservers"')
+    assert isinstance(q, ListHostsQuery)
+    assert q.condition == Condition(kind="group", pattern="webservers")
+
+
+def test_list_hosts_case_insensitive() -> None:
+    q = parse("list hosts")
+    assert isinstance(q, ListHostsQuery)
+
+
+def test_list_hosts_trailing_tokens_raise() -> None:
     with pytest.raises(ParseError):
-        parse('SHOW HOSTS WHERE group = "webservers"')
+        parse('LIST HOSTS WHERE host = "node1" ENCRYPT')
 
 
-# ── SHOW GROUPS ───────────────────────────────────────────────────────────────
+# ── LIST GROUPS ───────────────────────────────────────────────────────────────
 
-def test_show_groups_no_filter() -> None:
-    q = parse("SHOW GROUPS")
-    assert isinstance(q, ShowGroupsQuery)
-    assert q.pattern == "*"
-
-
-def test_show_groups_with_filter() -> None:
-    q = parse('SHOW GROUPS WHERE group = "web*"')
-    assert isinstance(q, ShowGroupsQuery)
-    assert q.pattern == "web*"
+def test_list_groups_no_filter() -> None:
+    q = parse("LIST GROUPS")
+    assert isinstance(q, ListGroupsQuery)
+    assert q.condition is None
 
 
-def test_show_groups_wrong_condition_raises() -> None:
-    with pytest.raises(ParseError):
-        parse('SHOW GROUPS WHERE host = "node1"')
+def test_list_groups_group_filter() -> None:
+    q = parse('LIST GROUPS WHERE group = "web*"')
+    assert isinstance(q, ListGroupsQuery)
+    assert q.condition == Condition(kind="group", pattern="web*")
 
 
-def test_show_unknown_target_raises() -> None:
+def test_list_groups_host_filter() -> None:
+    q = parse('LIST GROUPS WHERE host = "node1"')
+    assert isinstance(q, ListGroupsQuery)
+    assert q.condition == Condition(kind="host", pattern="node1")
+
+
+def test_list_unknown_target_raises() -> None:
     with pytest.raises(ParseError, match="HOSTS or GROUPS"):
-        parse("SHOW VARIABLES")
+        parse("LIST VARIABLES")
+
+
+def test_show_is_no_longer_a_command() -> None:
+    with pytest.raises(ParseError):
+        parse("SHOW HOSTS")

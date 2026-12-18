@@ -11,16 +11,16 @@ from ansible_query.engine import QueryEngine, QueryError
 from ansible_query.parser.ast import (
     CreateHostQuery,
     DropHostQuery,
+    ListGroupsQuery,
+    ListHostsQuery,
     RemoveHostQuery,
     SelectQuery,
     SetQuery,
-    ShowGroupsQuery,
-    ShowHostsQuery,
     UnsetQuery,
 )
 from ansible_query.parser.parser import ParseError, parse
 
-_READ_ONLY = (SelectQuery, ShowHostsQuery, ShowGroupsQuery)
+_READ_ONLY = (SelectQuery, ListHostsQuery, ListGroupsQuery)
 
 
 @click.command()
@@ -166,7 +166,7 @@ def _print_table(data: Any) -> None:
 
     first_val = next(iter(data.values()))
     if isinstance(first_val, list):
-        # SHOW HOSTS / SHOW GROUPS: entity → list of members
+        # LIST HOSTS / LIST GROUPS: entity → list of members
         headers = ["", "MEMBERS"]
         rows = [[str(k), ", ".join(str(x) for x in v)] for k, v in data.items()]
     elif isinstance(first_val, dict):

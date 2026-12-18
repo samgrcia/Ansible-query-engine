@@ -1,6 +1,8 @@
 import fnmatch
 from typing import Any
 
+from ansible_query.inventory.resolver import expand_range
+
 
 class InventoryState:
     """Compiled in-memory inventory: { hostname: { var: value } }."""
@@ -17,8 +19,17 @@ class InventoryState:
         return self._data.get(hostname)
 
     def match_hosts(self, pattern: str) -> list[str]:
-        """Return hostnames matching a shell-style wildcard pattern."""
-        return [h for h in self._data if fnmatch.fnmatch(h, pattern)]
+        """Return hostnames matching *pattern*.
+
+        Supports shell-style wildcards (``web*``) and Ansible range syntax
+        (``node[1:10]`` → node1..node10, ``web[01:08]`` keeps zero padding);
+        both can be combined (``rack[1:2]-*``).
+        """
+        patterns = expand_range(pattern)
+        return [
+            h for h in self._data
+            if any(fnmatch.fnmatch(h, p) for p in patterns)
+        ]
 
     # ── write ─────────────────────────────────────────────────────────────────
 

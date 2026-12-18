@@ -13,7 +13,7 @@ class TokenType(Enum):
     ADD = auto()
     REMOVE = auto()
     DROP = auto()
-    SHOW = auto()
+    LIST = auto()
     # Structural keywords
     HOST = auto()
     HOSTS = auto()
@@ -49,7 +49,7 @@ _KEYWORDS: dict[str, TokenType] = {
     "add":       TokenType.ADD,
     "remove":    TokenType.REMOVE,
     "drop":      TokenType.DROP,
-    "show":      TokenType.SHOW,
+    "list":      TokenType.LIST,
     "host":      TokenType.HOST,
     "hosts":     TokenType.HOSTS,
     "group":     TokenType.GROUP,
